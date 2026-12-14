@@ -1,0 +1,182 @@
+{
+  "limits": {
+    "loss_dB": [
+      "max",
+      20,
+      2
+    ],
+    "droop_mV": [
+      "max",
+      50,
+      10
+    ],
+    "hotspot_C": [
+      "max",
+      85,
+      10
+    ],
+    "eye_mV": [
+      "min",
+      80,
+      20
+    ]
+  },
+  "corners": [
+    "nominal",
+    "hot_loaded"
+  ],
+  "min_gain": 0.04,
+  "starts": [
+    "A",
+    "D"
+  ],
+  "candidates": [
+    {
+      "id": "A",
+      "change": "Baseline",
+      "cost": 32,
+      "checks_passed": true,
+      "neighbors": [
+        "B",
+        "C",
+        "D"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 17,
+          "droop_mV": 43,
+          "hotspot_C": 70,
+          "eye_mV": 99
+        },
+        "hot_loaded": {
+          "loss_dB": 19.6,
+          "droop_mV": 47,
+          "hotspot_C": 81,
+          "eye_mV": 86
+        }
+      }
+    },
+    {
+      "id": "B",
+      "change": "Shorter residual via stubs",
+      "cost": 35,
+      "checks_passed": true,
+      "neighbors": [
+        "A",
+        "E",
+        "F"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 15,
+          "droop_mV": 42,
+          "hotspot_C": 70,
+          "eye_mV": 105
+        },
+        "hot_loaded": {
+          "loss_dB": 17,
+          "droop_mV": 46,
+          "hotspot_C": 79,
+          "eye_mV": 98
+        }
+      }
+    },
+    {
+      "id": "C",
+      "change": "Tighter breakout with excess coupling",
+      "cost": 31,
+      "checks_passed": true,
+      "neighbors": [
+        "A",
+        "B"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 16,
+          "droop_mV": 43,
+          "hotspot_C": 69,
+          "eye_mV": 89
+        },
+        "hot_loaded": {
+          "loss_dB": 18,
+          "droop_mV": 48,
+          "hotspot_C": 80,
+          "eye_mV": 75
+        }
+      }
+    },
+    {
+      "id": "D",
+      "change": "Lower return resistance",
+      "cost": 34,
+      "checks_passed": true,
+      "neighbors": [
+        "A",
+        "E"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 17,
+          "droop_mV": 34,
+          "hotspot_C": 67,
+          "eye_mV": 99
+        },
+        "hot_loaded": {
+          "loss_dB": 19.4,
+          "droop_mV": 40,
+          "hotspot_C": 76,
+          "eye_mV": 90
+        }
+      }
+    },
+    {
+      "id": "E",
+      "change": "Combine return edit with stub reduction",
+      "cost": 37,
+      "checks_passed": true,
+      "neighbors": [
+        "B",
+        "D",
+        "F"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 15,
+          "droop_mV": 32,
+          "hotspot_C": 66,
+          "eye_mV": 109
+        },
+        "hot_loaded": {
+          "loss_dB": 17,
+          "droop_mV": 38,
+          "hotspot_C": 75,
+          "eye_mV": 102
+        }
+      }
+    },
+    {
+      "id": "F",
+      "change": "Breakout violates fabrication rule",
+      "cost": 30,
+      "checks_passed": false,
+      "neighbors": [
+        "B",
+        "E"
+      ],
+      "measurements": {
+        "nominal": {
+          "loss_dB": 14,
+          "droop_mV": 31,
+          "hotspot_C": 65,
+          "eye_mV": 115
+        },
+        "hot_loaded": {
+          "loss_dB": 16,
+          "droop_mV": 36,
+          "hotspot_C": 72,
+          "eye_mV": 108
+        }
+      }
+    }
+  ]
+}

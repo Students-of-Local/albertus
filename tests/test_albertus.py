@@ -5,6 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import json
+from hill import climb
 from verify_chem_step import verify_reaction
 
 
@@ -44,7 +46,17 @@ def test_chem_verifier():
     assert not r4["ok"] and not r4["charge_balanced"], r4
 
 
+def test_hill_climber():
+    table = json.loads((ROOT / "examples" / "hill_example_table.json").read_text())
+    res = climb(table)
+    assert res["scores"]["E"]["feasible"] and res["scores"]["E"]["margin"] == 1.0
+    assert not res["scores"]["C"]["feasible"]
+    assert "E" in res["pareto_ids"]
+    assert any(path[-1] == "E" for path in res["climbs"])
+
+
 if __name__ == "__main__":
     test_skill_files()
     test_chem_verifier()
-    print("ALBERTUS_TESTS_PASS: all skill and chemistry verifier checks passed.")
+    test_hill_climber()
+    print("ALBERTUS_TESTS_PASS: all skill, chemistry verifier, and Pareto hill-climber checks passed.")
