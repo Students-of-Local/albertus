@@ -2,7 +2,24 @@
 
 Open-source frontier scientific research, verified chemistry and biology modeling, autonomous `10x` hill-climbing, and algorithmic discovery skill suite for AI agents.
 
-Named after **St. Albert the Great (Albertus Magnus)**, teacher of St. Thomas Aquinas and Patron Saint of Natural Scientists. Part of the [Students of Local](https://github.com/Students-of-Local) saint skill suite alongside [aquinas](https://github.com/Students-of-Local/aquinas), [hildegard](https://github.com/Students-of-Local/hildegard), [homobonus](https://github.com/Students-of-Local/homobonus), [isidore](https://github.com/Students-of-Local/isidore), and [Gantrel](https://github.com/Students-of-Local/Gantrel).
+Named after **St. Albert the Great (Albertus Magnus)**, teacher of St. Thomas Aquinas and Patron Saint of Natural Scientists. Part of the [Students of Local](https://github.com/Students-of-Local) saint skill suite alongside [Hildegard (Creative)](https://github.com/Students-of-Local/hildegard), [Kolbe (Software & AI)](https://github.com/Students-of-Local/kolbe), [Dunstan (Physical & Hardware)](https://github.com/Students-of-Local/dunstan), [Ivo (Business & Law)](https://github.com/Students-of-Local/ivo), and [Aquinas (Academic)](https://github.com/Students-of-Local/aquinas).
+
+
+## 1-Minute Install & Default Tooling (LSS / LSB / LSC)
+
+```sh
+npx skills add Students-of-Local/albertus
+```
+
+Or clone and verify offline:
+
+```sh
+git clone https://github.com/Students-of-Local/albertus.git && cd albertus && python3 tests/test_albertus.py
+```
+
+- **Model floor:** `DeepSeek-V4.1-Flash-1214` through frontier models (`<=3B` local models live in [project-90-public](https://github.com/Students-of-Local/project-90-public)).
+- **Default tooling stack:** Use **LSS** ([local-studio-search](https://github.com/Students-of-Local/local-studio-search) / `lss`) for primary literature and dataset search, and **LSB / LSC** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)) for rendered figure/molecule inspection.
+- **Cross-saint hops:** Software packaging/perf/ML pipelines -> [Kolbe (Software & AI)](https://github.com/Students-of-Local/kolbe); lab hardware/CAD -> [Dunstan (Physical & Hardware)](https://github.com/Students-of-Local/dunstan); scientific illustration/film -> [Hildegard (Creative)](https://github.com/Students-of-Local/hildegard); academic coursework/citations -> [Aquinas (Academic)](https://github.com/Students-of-Local/aquinas).
 
 ## Included Skills
 

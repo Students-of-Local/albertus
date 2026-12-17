@@ -25,3 +25,9 @@ Named after **St. Albert the Great**, teacher of St. Thomas Aquinas and Patron S
 - **10x code, kernel, or LLM inference speed hill-climbing:** Load `albertus-hillclimb`.
 - **Frontier math, P-vs-NP, formal proofs, symbolic verifiers & AARSI training loops:** Load `albertus-discovery`.
 - **Turning lecture slides + exam outlines into interactive HTML finals, flashcards, Quizlet TSV & verified PDFs:** Load `albertus-tutor-pack` (pairs with `aquinas`).
+
+## Cross-saint hops & default tooling
+
+- Model floor: `DeepSeek-V4.1-Flash-1214` through frontier models (`<=3B` belongs in `project-90-public`).
+- Default search/visual stack: **LSS** (`Students-of-Local/local-studio-search`), **LSB / LSC** (`Students-of-Local/local-studio-use`).
+- Hop to **Kolbe** (`Students-of-Local/kolbe`) for software engineering/perf/security, **Dunstan** (`Students-of-Local/dunstan`) for physical lab hardware/CAD, **Hildegard** (`Students-of-Local/hildegard`) for publication art/film, **Ivo** (`Students-of-Local/ivo`) for patents/grants/finance, and **Aquinas** (`Students-of-Local/aquinas`) for coursework/citations.
