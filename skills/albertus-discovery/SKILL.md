@@ -15,6 +15,11 @@ description: >
   - `Lean 4` with zero `sorry`, unchanged theorem statements, and audited axioms.
   - `chiefautism/fpexp` modular finite-field equivalence & zero-testing (`O(|AST|)` for nested `exp`/`log`/`sinh`/`cosh`/`tanh`/`sigmoid`/`softplus`/`logsumexp`/`softmax` and `L`-layer softmax attention stacks).
   - Independent witness checkers + exhaustive brute-force verification on small instances (`n <= 10`) before scaling.
+- **End-to-End Formal Verification & TCB Separation:**
+  - **Keep `specs/` independent of `proofs/`:** Specifications must never import `proofs/`, and proofs must introduce zero holes (`sorry`) or extra axioms so reviewers audit only the contracts and trusted computing base (TCB).
+  - **Independent kernel re-checking & fixed-point self-hosting:** Never trust an unverified binary to certify its own proofs or compiler backend; re-check proof terms independently with the minimal kernel, and require multi-stage bootstrapped compilers to reach byte-identical fixed-point binaries across consecutive optimized builds.
+  - **Explicit TCB, FFI axioms & live liveness:** Enumerate every trusted component (kernel, frontend lowering, machine/OS model, build rules) separately from untrusted solvers/optimizers whose outputs are checked. Treat every FFI contract as an unchecked axiom. Because stack overflow or resource exhaustion can vacuously satisfy partial-correctness contracts, always run verified artifacts live to prove progress.
+  - **Release-build assertion soundness:** Never guard a soundness-critical check with `debug_assert!`; run dual-build differential tests (release vs debug-assertions-enabled) over real corpora so release builds never emit silent wrong verdicts.
 
 ## 2. AARSI Zero-Regression Model Improvement Laws
 

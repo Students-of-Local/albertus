@@ -31,4 +31,4 @@ Named after **St. Albert the Great**, teacher of St. Thomas Aquinas and Patron S
 
 - Model floor: `DeepSeek-V4.1-Flash-1214` through frontier models (`<=3B` belongs in `project-90-public`).
 - Default search/visual stack: **LSS** (`Students-of-Local/local-studio-search`), **LSB / LSC** (`Students-of-Local/local-studio-use`).
-- Hop to **Kolbe** (`Students-of-Local/kolbe`) for software engineering/perf/security, **Dunstan** (`Students-of-Local/dunstan`) for physical lab hardware/CAD, **Hildegard** (`Students-of-Local/hildegard`) for publication art/film, **Ivo** (`Students-of-Local/ivo`) for patents/grants/finance, and **Aquinas** (`Students-of-Local/aquinas`) for coursework/citations.
+- Hop to **Kolbe** (`Students-of-Local/kolbe`) for software engineering, fully native desktop/mobile apps (`kolbe-native`), web engineering, perf, and security, **Dunstan** (`Students-of-Local/dunstan`) for physical lab hardware/CAD, **Hildegard** (`Students-of-Local/hildegard`) for publication art/film, **Ivo** (`Students-of-Local/ivo`) for patents/grants/finance, and **Aquinas** (`Students-of-Local/aquinas`) for coursework/citations.
