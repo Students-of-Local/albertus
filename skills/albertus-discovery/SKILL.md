@@ -21,9 +21,10 @@ description: >
   - **Explicit TCB, FFI axioms & live liveness:** Enumerate every trusted component (kernel, frontend lowering, machine/OS model, build rules) separately from untrusted solvers/optimizers whose outputs are checked. Treat every FFI contract as an unchecked axiom. Because stack overflow or resource exhaustion can vacuously satisfy partial-correctness contracts, always run verified artifacts live to prove progress.
   - **Release-build assertion soundness:** Never guard a soundness-critical check with `debug_assert!`; run dual-build differential tests (release vs debug-assertions-enabled) over real corpora so release builds never emit silent wrong verdicts.
 
-## 2. AARSI Zero-Regression Model Improvement Laws
+## 2. AARSI training and transfer
 
-1. **Zero Distillation, Zero Benchmark Cheating:** Never distill a closed/rival model's outputs or train on any evaluation item. Enforce automated exact + 6-gram decontamination firewalls against all official evaluation suites and holdouts (`0.000%` overlap, logged in an audit JSON).
-2. **Base-Reasoning Anchor Law:** Never run un-anchored full-layer SFT on a reasoning backbone. Freeze lower reasoning layers (`0..split-1`), adapt upper layers (`split..N-1`) with **exact full-vocab KL to the untouched reasoning base** on decontaminated Math, PhD Science, and Code anchors on every step.
-3. **Token-Efficient Reasoning:** Keep internal reasoning dense, verified, and bounded (telegraphic Caveman style + difficulty-scaled reasoning effort) so hard benchmarks never clip `max_tokens`.
-4. **Honest Reporting:** Report greedy `Pass@1` strictly separately from test-time scaling (`SPIRAL@k` majority-vote / honest self-verification). Require zero regressions across all official intelligence and agent gates before promotion.
+1. Split by family before sampling. Keep paraphrases together. Never train on evaluation items or distill rival or closed models. Before training, automatically check exact and six-gram matches against every official suite and holdout. Log measured overlap in JSON and block training on any match.
+2. For supervised fine-tuning, freeze lower reasoning layers. Adapt upper layers with exact full-vocabulary KL to the untouched base on clean math, advanced science and code anchors every step.
+3. Freeze tasks, seeds, tools, decoding and retry limits. Match adaptive and uniform budgets. Bound generation and count truncations. When randomizing credit, fix eligible decisions, protected states and update size. Check drift after rounding.
+4. Reload the export cold. Compare with the untreated base, parent and uniform model on unseen pairs where one fact changes the answer. Independently verify artifacts, identities, splits, budgets and grades.
+5. Run `python3 scripts/transfer.py manifest.json rows.json` from the suite root. See `--help` for fields. Separate greedy and sampled first and eventual successes. Reject any lost success or higher policy or executed cost per trial. A new pair must pass both sides across all sampled seeds after retries when no reference did. Require zero regressions on all official intelligence and agent gates before promotion.
