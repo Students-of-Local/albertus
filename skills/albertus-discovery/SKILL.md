@@ -23,7 +23,7 @@ description: >
 
 ## 2. AARSI training and transfer
 
-1. Split by family before sampling. Keep paraphrases together. Never train on evaluation items or distill rival or closed models. Log zero exact and six-gram overlap with official suites and holdouts in JSON.
+1. Split by family before sampling. Keep paraphrases together. Never train on evaluation items or distill rival or closed models. Before training, automatically check exact and six-gram matches against every official suite and holdout. Log measured overlap in JSON and block training on any match.
 2. For supervised fine-tuning, freeze lower reasoning layers. Adapt upper layers with exact full-vocabulary KL to the untouched base on clean math, advanced science and code anchors every step.
 3. Freeze tasks, seeds, tools, decoding and retry limits. Match adaptive and uniform budgets. Bound generation and count truncations. When randomizing credit, fix eligible decisions, protected states and update size. Check drift after rounding.
 4. Reload the export cold. Compare with the untreated base, parent and uniform model on unseen pairs where one fact changes the answer. Independently verify artifacts, identities, splits, budgets and grades.

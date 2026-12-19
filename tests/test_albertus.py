@@ -80,7 +80,8 @@ def test_transfer():
         edited[index] = dict(rows[index], **{role: dict(rows[index][role], **fields)})
         return edited
 
-    assert score(manifest, [dict(r, uniform=outcome(True)) for r in rows])["new_reliable"] == 0
+    flat = [dict(r, uniform=outcome(True)) for r in rows]
+    assert score(manifest, flat)["new_reliable"] == 0
     assert score(manifest, change(5, "candidate", first=False, final=False))["new_reliable"] == 0
     assert score(manifest, change(1, "candidate", first=False))["regressed_rows"] == 1
     recovery = change(2, "parent", first=False, final=True)
@@ -120,6 +121,10 @@ def test_transfer():
             data.write_text(raw)
             result = subprocess.run([sys.executable, ROOT / "scripts/transfer.py", plan, data], capture_output=True)
             assert result.returncode == code, result.stderr
+        data.write_text(json.dumps(flat))
+        result = subprocess.run([sys.executable, ROOT / "scripts/transfer.py", plan, data], capture_output=True)
+        report = json.loads(result.stdout)
+        assert (result.returncode, report["new_reliable"], report["regressed_rows"]) == (1, 0, 0)
 
 
 if __name__ == "__main__":
