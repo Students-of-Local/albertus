@@ -21,3 +21,6 @@ Never invent protein folds, receptor binding pockets, gene pathways, or anatomic
 2. Render multi-angle views (anterior, lateral, cross-section, or active-site zoom) in Blender Cycles / Three.js / SVG.
 3. Visually inspect every rendered image for overlapping labels, inverted chirality (`L`-amino acids, `D`-sugars, right-handed B-DNA), clipped meshes, or unphysical geometry, and iterate until clean.
 4. Cite exact primary sources (`DOI`, `PDB ID`, `PubMed` / textbook section); never fabricate a citation or claim.
+5. Left and right belong to the subject, not the viewer. In an anterior view the subject's left is on your right.
+6. Name the view or plane on the plate before adding labels.
+7. Give a scale bar or write "not to scale".

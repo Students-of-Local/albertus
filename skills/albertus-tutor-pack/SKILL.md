@@ -23,8 +23,11 @@ Produce a cohesive, zero-dependency local study suite:
 1. **Single-file offline responsive HTML app (`*-Practice.html`):**
    - Full timed/self-paced mock final matching the exact instructor section allocation.
    - Targeted topic drills with immediate per-item explanation + exact slide/date source citation.
+   - Base each wrong choice on a mistake students really make, such as dividing instead of multiplying.
    - Filterable flashcards (`All`, `Priority`, `Marked for review`) with `localStorage` persistence.
    - Typed active-recall blank drills with smart normalization.
+   - Require a unit in every numeric answer that has one.
+   - Set the tolerance from the precision of the given values and state it beside the key.
    - Lecture timeline vs exact primary-source chronology toggle (never conflate class groupings with archival dates).
    - Weighted writing self-assessment checklist + model outlines + exportable `.txt` answer sheet.
    - Clean mobile (`390px`), desktop (`1280px`), and `@media print` layouts.
