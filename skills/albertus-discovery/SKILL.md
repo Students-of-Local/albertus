@@ -20,6 +20,7 @@ description: >
   - **Independent kernel re-checking & fixed-point self-hosting:** Never trust an unverified binary to certify its own proofs or compiler backend; re-check proof terms independently with the minimal kernel, and require multi-stage bootstrapped compilers to reach byte-identical fixed-point binaries across consecutive optimized builds.
   - **Explicit TCB, FFI axioms & live liveness:** Enumerate every trusted component (kernel, frontend lowering, machine/OS model, build rules) separately from untrusted solvers/optimizers whose outputs are checked. Treat every FFI contract as an unchecked axiom. Because stack overflow or resource exhaustion can vacuously satisfy partial-correctness contracts, always run verified artifacts live to prove progress.
   - **Release-build assertion soundness:** Never guard a soundness-critical check with `debug_assert!`; run dual-build differential tests (release vs debug-assertions-enabled) over real corpora so release builds never emit silent wrong verdicts.
+- **Quantifier order:** Swapping "for all" and "there exists" changes the claim. Write the order out.
 
 ## 2. AARSI training and transfer
 

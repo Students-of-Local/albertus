@@ -32,3 +32,4 @@ Run `scripts/verify_chem_step.py` (and RDKit when installed) on every species an
 - Generate 3D coordinates with `RDKit AllChem.EmbedMolecule(mol, AllChem.ETKDGv3())` followed by `AllChem.MMFFOptimizeMolecule(mol)` (so chairs, boats, dihedral angles, and chiral centers are physically real, never flat hand-coded polygons).
 - Use standard **CPK colors** (C charcoal `#333333`, H white `#F2F2F2`, O red `#D92626`, N blue `#2B59C3`, S yellow `#E6C229`, P orange `#F17105`, F/Cl green `#2E933C`, Br dark red `#8C1C13`, I purple `#6A2C70`), realistic covalent bond radii, and offset parallel cylinders for double/triple bonds.
 - Render multi-angle Cycles or Three.js views, visually inspect the output PNG, and refine lighting/framing/labels until publication grade.
+- For a decorative picture, use `hildegard-art` from `hildegard`.

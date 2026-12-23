@@ -10,6 +10,7 @@ description: >
 # Albertus-Hillclimb - Ceiling-First Autonomous Optimization
 
 Built on disciplined empirical engineering (aligned with `sybil-solutions/inference-optimisation-skill` for LLM serving and roofline profiling for general code).
+For one known slow path, use `kolbe-perf` from `kolbe`.
 
 ## 1. Measure Reality & Compute Ceilings First (`THEORY.md`)
 
