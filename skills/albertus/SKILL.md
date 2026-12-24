@@ -33,6 +33,6 @@ Named after **St. Albert the Great**, teacher of St. Thomas Aquinas and Patron S
 ## Cross-saint hops & default tooling
 
 - Model floor: `DeepSeek-V4.1-Flash-1214` through frontier models (`<=3B` belongs in `project-90-public`).
-- Default search/visual stack: **LSS** (`Students-of-Local/local-studio-search`), **LSB / LSC** (`Students-of-Local/local-studio-use`).
+- Use **LSS** (Local Studio Search) to find primary literature and datasets. Use [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use) to inspect rendered figures and molecular models in the browser or desktop app.
 - Hop to **Kolbe** (`Students-of-Local/kolbe`) for software engineering, fully native desktop/mobile apps (`kolbe-native`), web engineering, perf, and security, **Dunstan** (`Students-of-Local/dunstan`) for physical lab hardware/CAD, **Hildegard** (`Students-of-Local/hildegard`) for publication art/film, **Ivo** (`Students-of-Local/ivo`) for patents/grants/finance, and **Aquinas** (`Students-of-Local/aquinas`) for coursework/citations.
 - For a simulation for teaching, load `lab` from **Aquinas**.
