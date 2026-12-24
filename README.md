@@ -5,7 +5,7 @@ Open-source frontier scientific research, verified chemistry and biology modelin
 Named after **St. Albert the Great (Albertus Magnus)**, teacher of St. Thomas Aquinas and Patron Saint of Natural Scientists. Part of the [Students of Local](https://github.com/Students-of-Local) saint skill suite alongside [Hildegard (Creative)](https://github.com/Students-of-Local/hildegard), [Kolbe (Software & AI)](https://github.com/Students-of-Local/kolbe), [Dunstan (Physical & Hardware)](https://github.com/Students-of-Local/dunstan), [Ivo (Business & Law)](https://github.com/Students-of-Local/ivo), and [Aquinas (Academic)](https://github.com/Students-of-Local/aquinas).
 
 
-## 1-Minute Install & Default Tooling (LSS / LSB / LSC)
+## 1-Minute Install & Default Tooling (LSS / LSU)
 
 ```sh
 npx skills add Students-of-Local/albertus
@@ -18,7 +18,7 @@ git clone https://github.com/Students-of-Local/albertus.git && cd albertus && py
 ```
 
 - **Model floor:** `DeepSeek-V4.1-Flash-1214` through frontier models (`<=3B` local models live in [project-90-public](https://github.com/Students-of-Local/project-90-public)).
-- **Default tooling stack:** Use **LSS** ([local-studio-search](https://github.com/Students-of-Local/local-studio-search) / `lss`) for primary literature and dataset search, and **LSB / LSC** ([local-studio-use](https://github.com/Students-of-Local/local-studio-use)) for rendered figure/molecule inspection.
+- Use **LSS** (Local Studio Search) to find primary literature and datasets. Use [LSU (Local Studio Use)](https://github.com/Students-of-Local/local-studio-use) to inspect rendered figures and molecular models in the browser or desktop app.
 - **Cross-saint hops:** Software packaging/perf/ML pipelines -> [Kolbe (Software & AI)](https://github.com/Students-of-Local/kolbe); lab hardware/CAD -> [Dunstan (Physical & Hardware)](https://github.com/Students-of-Local/dunstan); scientific illustration/film -> [Hildegard (Creative)](https://github.com/Students-of-Local/hildegard); academic coursework/citations -> [Aquinas (Academic)](https://github.com/Students-of-Local/aquinas).
 
 ## Included Skills
