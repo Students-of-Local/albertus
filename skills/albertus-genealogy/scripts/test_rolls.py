@@ -44,8 +44,23 @@ class Rolls(unittest.TestCase):
             with self.subTest(html=html), self.assertRaises(ValueError):
                 section(html, "M1")
 
+    def test_out_of_sequence_cards_need_inspection_even_outside_range(self):
+        rows = ["1. J-000 Adam--M-000 W. (mixed codes)"]
+        for name in ("Lee", "Smith"):
+            result = shortlist(rows, [name])
+            self.assertEqual(len(result["candidate_rolls"]), int(name == "Lee"))
+            self.assertIn("mixed codes", result["inspect_manually"][0][1])
+
+    def test_names_titles_and_initials(self):
+        row = "1. A-000 G.A.--Z-000 (Sister) Winifred M."
+        result = shortlist([row], ["Smith"])
+        self.assertFalse(result["inspect_manually"])
+        self.assertEqual(result["candidate_rolls"], [[1, row[3:]]])
+
     def test_damaged_ranges_do_not_create_candidates(self):
-        for label in ("A-000--B-234--Z-000", "A-000?--Z-000", "A-000--Z-000.1",
+        for label in ("A-000--B-234--Z-000", "A-000?--Z-000",
+                      "A-000 --Z-000 ?", "A-000 --Z-000 ?Ann", "A-000 ?--Z-000",
+                      "A-000--Z-000 Jan...", "A-000--Z-000 (John", "A-000--Z-000 ()", "A-000--Z-000.1",
                       "A-000 Smith--Z-000 B-200", "A-000----Z-000"):
             with self.subTest(label=label):
                 result = shortlist(["1. " + label], ["Abbott"])

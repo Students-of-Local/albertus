@@ -86,6 +86,22 @@ def section(source, series):
     return [row.strip() for row in "".join(parser.rows).splitlines() if row.strip()]
 
 
+def endpoint(parts):
+    if not parts or not re.fullmatch(CODE, parts[0]):
+        return False
+    # These catalogs use given names, initials and parenthesized titles.
+    # A detached question mark or damaged label leaves the whole range in doubt.
+    group = False
+    for word in parts[1:]:
+        if word.startswith("(") and not group:
+            group, word = True, word[1:]
+        if word.endswith(")") and group:
+            group, word = False, word[:-1]
+        if not re.fullmatch(r"(?:[^\W\d_]+\.)*[^\W\d_]+\.?", word):
+            return False
+    return not group
+
+
 def shortlist(rows, surnames):
     codes = sorted(set(map(soundex, surnames)))
     if not codes or not rows:
@@ -109,12 +125,14 @@ def shortlist(rows, surnames):
             absent.append(number)
             continue
         endpoints = [part.split() for part in label.split("--")]
-        if (len(endpoints) != 2 or any(not part or not re.fullmatch(CODE, part[0]) for part in endpoints)
-                or len(re.findall(r"[A-Z]-[0-9]{3}", label)) != 2 or endpoints[0][0] > endpoints[1][0]):
+        if (len(endpoints) != 2 or not all(map(endpoint, endpoints))
+                or endpoints[0][0] > endpoints[1][0]):
             issues.append([number, label, "check irregular endpoint on image"])
             last_end = None
             continue
         lo, hi = (part[0] for part in endpoints)
+        if "mixed codes" in label.lower():
+            issues.append([number, "inspect mixed codes beyond the endpoints"])
         if last_end is not None and lo < last_end:
             issues.append([last_number, number, "ranges overlap or reverse"])
         last_number, last_end = number, hi
