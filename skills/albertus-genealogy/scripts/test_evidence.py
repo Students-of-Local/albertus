@@ -145,6 +145,7 @@ class Evidence(unittest.TestCase):
             report = ev.audit(self.data)
             self.assertEqual(report["claims"]["A"]["origins"]["support"], expected)
             self.assertEqual(report["provenance"]["index"], ["R1", "R2"])
+            self.assertIn(["check attribution of derived statement", "index"], report["issues"])
         index["reading"] = "양"
         for field in ("citation", "reading"):
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -158,6 +159,89 @@ class Evidence(unittest.TestCase):
         for death, conflict in [("1901-03", True), ("1900-03", True), ("1901-12", False)]:
             p.update(birth="1901-11", death=death)
             self.assertEqual(bool(ev.audit(dict(people=[p]))["issues"]), conflict)
+
+    def test_copy_path_controls_attribution(self):
+        entry, index, note = self.data["observations"]
+        note.update(origin=entry["origin"], stance="support")
+        later = dict(index, id="later", copies=["index"])
+        for source, stance, suspect in [("entry", "support", False), ("note", "support", True),
+                                         ("entry", "context", True)]:
+            with self.subTest(source=source, stance=stance):
+                index.update(copies=[source], stance=stance)
+                data = dict(self.data, observations=[later, note, index, entry])
+                out = ev.audit(data)
+                self.assertEqual(out["provenance"]["later"], ["R1"])
+                flagged = {i[1] for i in out["issues"] if i[0] == "check attribution of derived statement"}
+                self.assertEqual(flagged, {"index", "later"} if suspect else set())
+
+    def test_local_opposition(self):
+        a, b = self.data["claims"]
+        a.update(branch="shared")
+        b.update(parent=a["parent"], role="parent", branch="east")
+        self.data["observations"][-1]["stance"] = "oppose"
+        self.data["claims"].append(dict(b, id="C", branch="west"))
+        report = ev.audit(self.data)["claims"]
+        self.assertEqual(report["A"]["origins"]["oppose"], [])
+        self.assertEqual(report["A"]["branch_opposition"], {"east": "B"})
+        self.assertEqual(report["B"]["origins"]["oppose"], ["R2"])
+        self.assertEqual(report["C"]["origins"]["oppose"], [])
+
+    def test_parent_sets(self):
+        people = [dict(id=k, name=k) for k in "abcd"]
+        a, b, c = [dict(id=k, parent=k, child="d", role="parent") for k in "abc"]
+        for branch in ("shared", "east"):
+            report = ev.audit(dict(people=people, claims=[dict(x, branch=branch) for x in (a, b, c)]))
+            for key in "abc":
+                with self.subTest(branch=branch, key=key):
+                    self.assertEqual(set(report["claims"][key]["rivals"]), set("abc") - {key})
+        for role in ("father", "parent"):
+            repeated = [dict(a, role=role, branch=k, id=k) for k in ("east", "west")]
+            for anchor in (repeated, [dict(a, role=role)]):
+                claims = anchor + [dict(b, branch="east"), dict(c, branch="west")]
+                report = ev.audit(dict(people=people, claims=claims))
+                for key, other in ("bc", "cb"):
+                    with self.subTest(role=role, anchor=anchor, key=key):
+                        self.assertEqual(report["claims"][key]["rivals"], [other])
+                self.assertFalse(report["issues"])
+
+    def test_role_conflict_in_branch(self):
+        a, b = self.data["claims"]
+        for role in ("mother", "father"):
+            for branch, conflict in [("west", False), ("east", True), ("shared", True)]:
+                a.update(role=role)
+                b.update(role=role, branch=branch)
+                report = ev.audit(self.data)
+                with self.subTest(role=role, branch=branch):
+                    self.assertIn("B", report["claims"]["A"]["rivals"])
+                    self.assertEqual(["multiple candidates for role", "east", "c", role] in report["issues"], conflict)
+
+    def test_conditional_age(self):
+        people = [dict(id=k, name=k) for k in "pc"]
+        p, c = people
+        link = dict(id="A", child="c", parent="p", role="mother")
+        for person, other, field in [(p, c, "birth"), (c, p, "death")]:
+            for row in people:
+                row.pop("birth", None)
+            other[field] = "1900"
+            age = dict(person=person["id"], on="1910-01-01", age=8, citation="Schedule 4")
+            data = dict(people=people, claims=[link], ages=[age])
+            with self.subTest(subject=person["id"]):
+                self.assertEqual(ev.audit(data)["issues"], [["check reported ages against ancestry", "shared", "c"]])
+                person["birth"] = "1901-09"
+                report = ev.audit(data)
+                self.assertIn(["ancestry dates incompatible", "shared", "c"], report["issues"])
+                self.assertNotIn(["check reported ages against ancestry", "shared", "c"], report["issues"])
+
+    def test_inherited_opposition_budget(self):
+        people = [dict(id=k, name=k) for k in "pc"]
+        link = dict(id="A", child="c", parent="p", role="parent")
+        claims = [link] + [dict(link, id=str(i), role="mother", branch=str(i)) for i in range(100)]
+        entry = self.data["observations"][0]
+        obs = [dict(entry, id=str(i), origin=str(i), stance="oppose") for i in range(1000)]
+        data = dict(people=people, observations=obs, claims=claims)
+        self.assertEqual(len(ev.audit(dict(data, claims=claims[:-1]))["claims"]["98"]["origins"]["oppose"]), 1000)
+        self.assertRaises(ValueError, ev.audit, data)
+        self.assertEqual(ev.audit(data, summary=True)["issues"], 101)
 
     def test_private(self):
         people = [dict(id=i, name=f"private{i}") for i in "ac"]
