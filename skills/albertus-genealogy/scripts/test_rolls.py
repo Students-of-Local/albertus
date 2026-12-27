@@ -1,3 +1,5 @@
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 import sys
@@ -29,7 +31,7 @@ class Rolls(unittest.TestCase):
         self.assertIn("Leads only", result["status"])
 
     def test_lettered_rolls_keep_the_full_identifier(self):
-        rows = ["1a. A-000--J-250", "1b. J-250--K-050", "2. K-060--Y-000"]
+        rows = ["1a. A-000--J-250", "1b. J-250--K-500", "2. K-600--Y-000"]
         hits = shortlist(rows, ["Jackson"])
         self.assertEqual([n for n, _ in hits["candidate_rolls"]], ["1a", "1b"])
         self.assertFalse(hits["inspect_manually"])
@@ -49,6 +51,42 @@ class Rolls(unittest.TestCase):
                 result = shortlist(["1. " + label], ["Abbott"])
                 self.assertEqual(result["candidate_rolls"], [])
                 self.assertEqual(result["inspect_manually"][0][:2], [1, label])
+
+    def test_series_and_roll_block_must_stay_together(self):
+        start, block = "<section><h2>M1</h2>", "<pre>1. A-000--Z-600</pre>"
+        self.assertEqual(section(start + block + "</section>", "M1"), ["1. A-000--Z-600"])
+        with self.assertRaises(ValueError):
+            section(start + "</section>" + block, "M1")
+
+    def test_private_arguments_on_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "private-input"
+            page.write_text("<h2>M1</h2><pre>1. A-000--Z-600</pre>", encoding="utf-8")
+            cmd = [sys.executable, "-IB", str(Path(__file__).with_name("rolls.py")), str(page), "M1"]
+            for args in (["Smith", "--PrivateSurname"], ["PrivateSurname1"], ["--PrivateSurname"]):
+                result = subprocess.run(cmd + args, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+                self.assertNotIn(b"PrivateSurname", result.stderr)
+                self.assertNotIn(b"private-input", result.stderr)
+            self.assertEqual(subprocess.run(cmd + ["Lee"], capture_output=True).returncode, 0)
+
+    def test_gap_and_explicit_absence(self):
+        rows = ["1. A-000--B-200", "2. C-000--E-400", "3. F-000--X-600"]
+        for middle, warnings, absent in ((rows[1:2], [], []), ([], [[2, 2, "unlisted numbers"]], []),
+                                         (["2. No roll exists for this number."], [], [2])):
+            result = shortlist(rows[:1] + middle + rows[2:], ["Lee"])
+            self.assertEqual(result["inspect_manually"], warnings)
+            self.assertEqual(result["catalog_says_no_roll"], absent)
+            self.assertEqual(result["candidate_rolls"][0][0], 3)
+
+    def test_code_digits_and_trailing_padding(self):
+        for hi in ("S-539", "T-705", "K-050", "K-060", "T-206", "W-008", "S-053"):
+            with self.subTest(code=hi):
+                result = shortlist(["1. A-000--" + hi], ["Smith"])
+                self.assertFalse(result["candidate_rolls"])
+                self.assertEqual(len(result["inspect_manually"]), 1)
+        self.assertTrue(shortlist(["1. A-000--S-530"], ["Smith"])["candidate_rolls"])
 
     def test_missing_data(self):
         raw = "<h2>Test. M202</h2><pre>1. A-000--Z-600</pre>"

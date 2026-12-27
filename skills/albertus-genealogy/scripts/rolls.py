@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 DIGITS = {c: str(i) for i, group in enumerate(("BFPV", "CGJKQSXZ", "DT", "L", "MN", "R"), 1) for c in group}
-CODE = r"[A-Z]-[0-9]{3}"
+CODE = r"[A-Z]-(?:000|[1-6]00|[1-6]{2}0|[1-6]{3})"
 
 
 def soundex(name):
@@ -58,6 +58,8 @@ class Catalog(HTMLParser):
             raise ValueError("Unexpected data before the roll list.")
 
     def handle_endtag(self, tag):
+        if self.state == "waiting":
+            raise ValueError("Publication ended before its roll block.")
         if self.state == "heading" and tag in ("a", "span", "strong", "em"):
             return
         if self.state == "heading":
@@ -108,7 +110,7 @@ def shortlist(rows, surnames):
             continue
         endpoints = [part.split() for part in label.split("--")]
         if (len(endpoints) != 2 or any(not part or not re.fullmatch(CODE, part[0]) for part in endpoints)
-                or len(re.findall(CODE, label)) != 2 or endpoints[0][0] > endpoints[1][0]):
+                or len(re.findall(r"[A-Z]-[0-9]{3}", label)) != 2 or endpoints[0][0] > endpoints[1][0]):
             issues.append([number, label, "check irregular endpoint on image"])
             last_end = None
             continue
@@ -123,8 +125,13 @@ def shortlist(rows, surnames):
                 status="Leads only. Check flagged ranges, given names, adjacent cards and original schedules.")
 
 
+class LocalArgs(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, "Check the saved catalog, unique roll order, publication and Latin transcription.\n")
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = LocalArgs(description=__doc__, allow_abbrev=False)
     parser.add_argument("catalog", type=Path)
     parser.add_argument("series")
     parser.add_argument("spellings", nargs="+")
@@ -133,4 +140,4 @@ if __name__ == "__main__":
         rows = section(args.catalog.read_text(encoding="utf-8"), args.series)
         print(json.dumps(dict(series=args.series, **shortlist(rows, args.spellings)), indent=2))
     except (OSError, ValueError):
-        parser.error("Check the saved catalog, unique roll order, publication and Latin transcription.")
+        parser.error(None)
