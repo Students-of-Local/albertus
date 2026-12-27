@@ -125,11 +125,16 @@ def check_family(branch, rows, bounds, estimates, issues):
     for child, group in biological.items():
         if len(group) > 2:
             issues.append(["more than two proposed biological parents", branch, child])
-    sorter = TopologicalSorter(graph)
+    try:
+        TopologicalSorter(graph).prepare()
+    except ValueError:
+        issues.append(["ancestry cycle", branch])
+    # A cycle through adoption does not remove biological date constraints.
+    sorter = TopologicalSorter(biological)
     try:
         sorter.prepare()
     except ValueError:
-        issues.append(["ancestry cycle", branch])
+        pass  # Already reported above. Keep every orderable component.
     order = []
     while sorter.is_active():
         ready = sorter.get_ready()
@@ -158,10 +163,12 @@ def check_family(branch, rows, bounds, estimates, issues):
 
 def rival(a, b, families):
     """Compare placements within a proposal and alternatives across proposals."""
-    if a["role"] == b["role"] != "parent":
-        return True
+    if "parent" not in (a["role"], b["role"]):
+        return a["role"] == b["role"]
     x, y = a.get("branch", "shared"), b.get("branch", "shared")
     left, right = families[x][a["child"]], families[y][a["child"]]
+    if x == y == "shared":
+        return any(len(row.get(a["child"], ())) > 2 for row in families.values())
     if x == y or "shared" in (x, y):
         return max(len(left), len(right)) > 2
     # The same anchor can be repeated in two proposals instead of declared

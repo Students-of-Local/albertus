@@ -204,6 +204,32 @@ class Evidence(unittest.TestCase):
                         self.assertEqual(report["claims"][key]["rivals"], [other])
                 self.assertFalse(report["issues"])
 
+    def test_rivalry_respects_roles_and_shared_placements(self):
+        people = [dict(id=k, name=k) for k in "abcdz"]
+        rows = [dict(id=k, parent=k, child="z", role=role, branch=branch)
+                for k, role, branch in zip("abcd", ("mother", "father") * 2, ("x", "x", "y", "y"))]
+        for candidate in (rows, rows[::-1]):
+            report = ev.audit(dict(people=people, claims=candidate))
+            self.assertEqual({k: v["rivals"] for k, v in report["claims"].items()},
+                             {"a": ["c"], "b": ["d"], "c": ["a"], "d": ["b"]})
+        for labels in [("shared", "shared", "x"), ("x", "shared", "x"), ("x",) * 3]:
+            mixed = [dict(row, role="parent", branch=b) for row, b in zip(rows, labels)]
+            report = ev.audit(dict(people=people, claims=mixed))
+            for key in "abc":
+                self.assertEqual(set(report["claims"][key]["rivals"]), set("abc") - {key})
+
+    def test_adoption_cycle_does_not_hide_independent_dates(self):
+        people = [dict(id=k, name=k) for k in "abc"]
+        people[0]["death"] = "1900"
+        links = [dict(id=k, parent=k, child=v, role="adoptive") for k, v in ("ab", "ba")]
+        links.append(dict(id="z", parent="a", child="c", role="mother"))
+        age = dict(person="c", on="1910-01-01", age=8, citation="Public example")
+        for value in (8, 13):
+            age["age"] = value
+            issues = ev.audit(dict(people=people, claims=links, ages=[age]))["issues"]
+            self.assertIn(["ancestry cycle", "shared"], issues)
+            self.assertEqual(["check reported ages against ancestry", "shared", "c"] in issues, value == 8)
+
     def test_role_conflict_in_branch(self):
         a, b = self.data["claims"]
         for role in ("mother", "father"):
