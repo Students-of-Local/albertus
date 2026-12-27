@@ -15,6 +15,41 @@ class Evidence(unittest.TestCase):
         doc = Path(__file__).resolve().parents[1] / "references/ledger.md"
         self.data = json.loads(doc.read_text().split("~~~json")[1].split("~~~")[0])
 
+    def test_role_bounds_are_local_to_each_branch(self):
+        people = [dict(id="z", name="Z", birth="1910"), dict(id="a", name="A", death="1901"),
+                  dict(id="b", name="B"), dict(id="c", name="C")]
+        for common in (True, False):
+            for roles in (("father", "mother"), ("mother", "father")):
+                rows = [dict(id=k, parent=k, child="z", role=r, branch=k) for k, r in zip("bc", roles)]
+                rows.extend(dict(id="a"+x, parent="a", child="z", role="parent", branch=x)
+                            for x in (["shared"] if common else ["b", "c"]))
+                for order in (rows, rows[::-1]):
+                    result = ev.audit(dict(people=people, claims=order))
+                    self.assertEqual(result["issues"], [
+                        ["ancestry dates incompatible", "bc"[roles.index("father")], "z"]])
+                    self.assertFalse(any(r["rivals"] for r in result["claims"].values()))
+        rows = [dict(id=k, parent=k, child="z", role="parent") for k in "ab"]
+        self.assertFalse(ev.audit(dict(people=people, claims=rows))["issues"])
+
+    def test_role_alternatives(self):
+        people = [dict(id=k, name=k) for k in "az"]
+        a = dict(id="a", parent="a", child="z", role="mother", branch="west")
+        for role in ("mother", "father", "parent", "guardian", "adoptive"):
+            b = dict(a, id="b", role=role, branch="east")
+            result = ev.audit(dict(people=people, claims=[a, b]))
+            for key, other in (("a", "b"), ("b", "a")):
+                self.assertEqual(result["claims"][key]["rivals"], [other] if role == "father" else [])
+
+    def test_pedigree_collapse(self):
+        people = [dict(id=k, name=k, birth=y) for k, y in zip("abcd", ["1820", "1850", "1854", "1882"])]
+        links = [dict(id=p+c, parent=p, child=c, role="parent") for p, c in ("ab", "ac", "bd", "cd")]
+        self.assertFalse(ev.audit(dict(people=people, claims=links))["issues"])
+
+    def test_bound_unicode_before_normalization(self):
+        self.assertEqual(ev.text("e\u0301" * 2048), "e\u0301" * 2048)
+        with self.assertRaises(ValueError):
+            ev.text("A" + "\u0315\u0300" * 2048)
+
     def test_ledger(self):
         report = ev.audit(self.data)
         self.assertEqual(report["claims"]["A"]["origins"]["support"], ["R1"])
