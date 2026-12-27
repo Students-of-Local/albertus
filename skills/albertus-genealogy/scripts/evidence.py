@@ -17,7 +17,10 @@ def require(ok):
 
 def text(x):
     require(isinstance(x, str) and x.strip() and x == x.strip() and not any(ord(c) < 32 for c in x))
-    require(any(unicodedata.category(c)[0] in "LNPS" for c in x))
+    # Exclude spacing fillers even when Unicode classifies them as letters.
+    visible = unicodedata.normalize("NFKC", x)
+    require(any(unicodedata.category(c)[0] in "LNPS" and c not in "\u115f\u1160\u2800\u3164\uffa0"
+                for c in visible))
     x.encode("utf-8")
     return x
 
@@ -112,11 +115,16 @@ def check_family(branch, rows, bounds, issues):
     for child, group in biological.items():
         if len(group) > 2:
             issues.append(["more than two proposed biological parents", branch, child])
+    sorter = TopologicalSorter(graph)
     try:
-        order = tuple(TopologicalSorter(graph).static_order())
+        sorter.prepare()
     except ValueError:
         issues.append(["ancestry cycle", branch])
-        return
+    order = []
+    while sorter.is_active():
+        ready = sorter.get_ready()
+        order.extend(ready)
+        sorter.done(*ready)
     # Earliest feasible placement minimizes every descendant's lower bound.
     # If even that exceeds an upper bound, no placement works in this branch.
     earliest = {}
@@ -227,19 +235,45 @@ def audit(data, *, summary=False):
                            first_gap=date.fromordinal(cursor).isoformat() if cursor <= b.toordinal() else None))
 
     reports = {}
+    direct = defaultdict(lambda: defaultdict(set))
+    records, challenges = defaultdict(list), defaultdict(set)
+    for k, o in obs.items():
+        records[o["claim"]].append(k)
+        if "origin" in o:
+            direct[o["claim"]][o["stance"]].add(o["origin"])
+        if o["stance"] == "oppose":
+            challenges[o["claim"]].update(roots[k])
+    for k, o in obs.items():
+        if "copies" in o and not roots[k] <= direct[o["claim"]][o["stance"]]:
+            issues.append(["check attribution of derived statement", k])
+
+    biological = {"mother", "father", "parent"}
     for key, c in claims.items():
-        rows = [k for k, o in obs.items() if o["claim"] == key]
-        sources = {s: sorted(set().union(*(roots[k] for k in rows if obs[k]["stance"] == s)))
-                   for s in ("support", "oppose", "context")}
-        rivals = [k for k in by_child[c["child"]] if c["role"] in ("mother", "father")
-                  and claims[k]["role"] == c["role"] and claims[k]["parent"] != c["parent"]]
-        if sources["oppose"] or rivals:
+        rows = records[key]
+        sources = {s: sorted(direct[key][s]) for s in ("support", "oppose", "context")}
+        rivals, opposition = [], challenges[key].copy()
+        peers = [k for k in by_child[c["child"]] if claims[k]["role"] in biological]
+        shared = {claims[k]["parent"] for k in peers if claims[k].get("branch", "shared") == "shared"}
+        for k in peers if c["role"] in biological else ():
+            other = claims[k]
+            pair = {c["parent"], other["parent"]}
+            if len(pair) == 1:
+                labels = {c.get("branch", "shared"), other.get("branch", "shared")}
+                if ("shared" in labels or len(labels) == 1) and other["role"] == "parent":
+                    opposition.update(challenges[k])
+            elif (c["role"] == other["role"] != "parent" or len(shared | pair) > 2):
+                rivals.append(k)
+        sources["oppose"] = sorted(opposition)
+        # Cross-branch alternatives need comparison even if both branches
+        # are internally feasible. Report actual contradictions separately.
+        if opposition or (rivals and c["role"] in ("mother", "father")):
             issues.append(["competing evidence or candidates", key])
         action = ("compare a record distinguishing the candidates" if rivals else
                   "reconcile opposing statements" if sources["oppose"] else
                   "seek another origin" if len(sources["support"]) < 2 else
                   "review citations, independence and unresolved alternatives")
-        reports[key] = dict(origins=sources, observations=rows, rivals=rivals, next=action, status="unresolved")
+        reports[key] = dict(origins=sources, direct_opposition=sorted(direct[key]["oppose"]),
+                            observations=rows, rivals=rivals, next=action, status="unresolved")
     result = dict(claims=reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
                   namesakes=[ids for ids in names.values() if len(ids) > 1], provenance=roots)
     if summary:

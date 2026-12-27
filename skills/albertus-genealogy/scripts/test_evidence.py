@@ -112,6 +112,53 @@ class Evidence(unittest.TestCase):
             ev.audit(ledger)
         self.summary(json.dumps(ledger), 2)
 
+    def test_separate_components(self):
+        people = [dict(id=k, name=k) for k in "abcd"]
+        people[2]["birth"], people[3]["death"] = "1900", "1890"
+        links = [dict(id=a, parent=a, child=b, role="parent") for a, b in ("ab", "ba", "cd")]
+        for subset in (links, links[1:]):
+            issues = ev.audit(dict(people=people, claims=subset))["issues"]
+            self.assertIn(["ancestry dates incompatible", "shared", "d"], issues)
+            self.assertEqual(["ancestry cycle", "shared"] in issues, subset == links)
+
+    def test_generic_parents(self):
+        people = [dict(id=k, name=k) for k in "abcd"]
+        links = [dict(id=k, parent=k, child="d", role="parent", branch=k) for k in "abc"]
+        links[0]["branch"] = "shared"
+        self.assertEqual(ev.audit(dict(people=people, claims=links))["claims"]["b"]["rivals"], ["c"])
+        self.assertFalse(ev.audit(dict(people=people, claims=links[1:]))["claims"]["b"]["rivals"])
+
+    def test_overlapping_opposition(self):
+        a, b = self.data["claims"]
+        b.update(parent=a["parent"], role="parent")
+        self.data["observations"][-1]["stance"] = "oppose"
+        for branch, expected in [("west", []), ("east", ["R2"]), ("shared", ["R2"])]:
+            b["branch"] = branch
+            self.assertEqual(ev.audit(self.data)["claims"]["A"]["origins"]["oppose"], expected)
+
+    def test_copy_is_not_a_vote(self):
+        entry, index, note = self.data["observations"]
+        note["claim"] = "A"
+        index["copies"].append("note")
+        for stance, expected in [("context", []), ("support", ["R1"])]:
+            entry["stance"] = stance
+            report = ev.audit(self.data)
+            self.assertEqual(report["claims"]["A"]["origins"]["support"], expected)
+            self.assertEqual(report["provenance"]["index"], ["R1", "R2"])
+        index["reading"] = "양"
+        for field in ("citation", "reading"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                ev.audit(dict(self.data, observations=[entry, note, dict(index, **{field: "\u3164"})]))
+
+    def test_dated_readings(self):
+        self.assertEqual([d.isoformat() for d in ev.age_window("1827-01-13", 9)], ["1817-01-14", "1818-01-13"])
+        p = dict(id="F", name="Frederick", birth="1818-02")
+        row = dict(person="F", on="1827-01-13", age=9, citation="Talbot County inventory, folio 9")
+        self.assertTrue(ev.audit(dict(people=[p], ages=[row]))["issues"])
+        for death, conflict in [("1901-03", True), ("1900-03", True), ("1901-12", False)]:
+            p.update(birth="1901-11", death=death)
+            self.assertEqual(bool(ev.audit(dict(people=[p]))["issues"]), conflict)
+
     def test_private(self):
         people = [dict(id=i, name=f"private{i}") for i in "ac"]
         note = dict(self.data["observations"][0], id="privateID", citation="privatePage", reading="privateText")
