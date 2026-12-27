@@ -218,10 +218,35 @@ class Evidence(unittest.TestCase):
             for key in "abc":
                 self.assertEqual(set(report["claims"][key]["rivals"]), set("abc") - {key})
 
+    def test_generic_roles_inherit_the_unfilled_position(self):
+        people = [dict(id=k, name=k) for k in "abcdz"]
+        for roles in (("mother", "father"), ("father", "mother")):
+            for explicit in (0, 1):
+                for named in (0, 1):
+                    rows = [dict(id=k, parent=k, child="z", role=roles[i % 2] if
+                                 i // 2 == explicit or i % 2 == named else "parent",
+                                 branch=("one", "two")[i // 2]) for i, k in enumerate("abcd")]
+                    for order in (rows, rows[::-1]):
+                        report = ev.audit(dict(people=people, claims=order))
+                        self.assertEqual({k: v["rivals"] for k, v in report["claims"].items()},
+                                         {"a": ["c"], "b": ["d"], "c": ["a"], "d": ["b"]})
+
     def test_adoption_cycle_does_not_hide_independent_dates(self):
         people = [dict(id=k, name=k) for k in "abc"]
         people[0]["death"] = "1900"
         links = [dict(id=k, parent=k, child=v, role="adoptive") for k, v in ("ab", "ba")]
+        links.append(dict(id="z", parent="a", child="c", role="mother"))
+        age = dict(person="c", on="1910-01-01", age=8, citation="Public example")
+        for value in (8, 13):
+            age["age"] = value
+            issues = ev.audit(dict(people=people, claims=links, ages=[age]))["issues"]
+            self.assertIn(["ancestry cycle", "shared"], issues)
+            self.assertEqual(["check reported ages against ancestry", "shared", "c"] in issues, value == 8)
+
+    def test_biological_cycle_does_not_hide_independent_dates(self):
+        people = [dict(id=k, name=k) for k in "abc"]
+        people[0]["death"] = "1900"
+        links = [dict(id=k, parent=k, child=v, role="parent") for k, v in ("ab", "ba")]
         links.append(dict(id="z", parent="a", child="c", role="mother"))
         age = dict(person="c", on="1910-01-01", age=8, citation="Public example")
         for value in (8, 13):

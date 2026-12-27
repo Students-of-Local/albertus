@@ -142,15 +142,27 @@ def check_family(branch, rows, bounds, estimates, issues):
         sorter.done(*ready)
     # Earliest feasible placement minimizes every descendant's lower bound.
     # If even that exceeds an upper bound, no placement works in this branch.
+    blocked = sorted(set(biological) - set(order))
+
     def conflicts(use_ages):
         earliest = {}
-        for person in order:
+
+        def lower(p):
+            span = bounds[p].get("birth", (date.min, date.max))
+            return (estimates.get(p, span) if use_ages else span)[0].toordinal()
+
+        for person in order + blocked:
             birth = bounds[person].get("birth", (date.min, date.max))
             lo, hi = estimates.get(person, birth) if use_ages else birth
             cap = min(hi, latest.get(person, date.max), bounds[person].get("death", (None, date.max))[1])
-            previous = max((earliest[k] for k in biological[person]), default=0)
-            earliest[person] = max(lo.toordinal(), previous + 1)
-            if earliest[person] > cap.toordinal():
+            # Check direct edges even if a cycle prevents a joint placement.
+            # No date inferred through a cycle may constrain another person.
+            previous = max((earliest[k] if k in earliest else lower(k)
+                            for k in biological[person]), default=0)
+            first = max(lo.toordinal(), previous + 1)
+            if person not in blocked:
+                earliest[person] = first
+            if first > cap.toordinal():
                 yield person
 
     recorded = list(conflicts(False))
@@ -158,17 +170,35 @@ def check_family(branch, rows, bounds, estimates, issues):
     if estimates:
         issues.extend(["check reported ages against ancestry", branch, p]
                       for p in conflicts(True) if p not in recorded)
-    return biological
+    return biological, specific
 
 
 def rival(a, b, families):
     """Compare placements within a proposal and alternatives across proposals."""
-    if "parent" not in (a["role"], b["role"]):
-        return a["role"] == b["role"]
+    child = a["child"]
     x, y = a.get("branch", "shared"), b.get("branch", "shared")
-    left, right = families[x][a["child"]], families[y][a["child"]]
+
+    def placement(c, branch):
+        if c["role"] != "parent":
+            return c["role"]
+        parents, assignments = families[branch]
+        if len(parents[child]) == 2:
+            other, = parents[child] - {c["parent"]}
+            for role, complement in (("mother", "father"), ("father", "mother")):
+                occupied = assignments.get((child, role), set())
+                if occupied == {c["parent"]}:
+                    return role
+                if occupied == {other}:
+                    return complement
+        return "parent"
+
+    first = placement(a, y if x == "shared" else x)
+    second = placement(b, x if y == "shared" else y)
+    if "parent" not in (first, second):
+        return first == second
+    left, right = families[x][0][child], families[y][0][child]
     if x == y == "shared":
-        return any(len(row.get(a["child"], ())) > 2 for row in families.values())
+        return any(len(row.get(child, ())) > 2 for row, _ in families.values())
     if x == y or "shared" in (x, y):
         return max(len(left), len(right)) > 2
     # The same anchor can be repeated in two proposals instead of declared
