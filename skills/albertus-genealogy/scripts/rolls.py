@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import unicodedata
 
+MAX_CATALOG_BYTES = 2_000_000
 DIGITS = {c: str(i) for i, group in enumerate(("BFPV", "CGJKQSXZ", "DT", "L", "MN", "R"), 1) for c in group}
 CODE = r"[A-Z]-(?:000|[1-6]00|[1-6]{2}0|[1-6]{3})"
 
@@ -79,8 +80,12 @@ def section(source, series):
     if not re.fullmatch(r"[A-Z]+[0-9]+", series):
         raise ValueError("Expected a publication identifier such as M1584.")
     parser = Catalog(series)
-    parser.feed(source)
-    parser.close()
+    try:
+        parser.feed(source)
+        parser.close()
+    except (AssertionError, NotImplementedError):
+        # Some HTMLParser versions include the private declaration in errors.
+        raise ValueError("Invalid catalog markup.") from None
     if not parser.found or parser.state not in ("idle", "complete"):
         raise ValueError("Missing or incomplete publication. Check the archive and the saved page.")
     return [row.strip() for row in "".join(parser.rows).splitlines() if row.strip()]
@@ -131,7 +136,7 @@ def shortlist(rows, surnames):
             last_end = None
             continue
         lo, hi = (part[0] for part in endpoints)
-        if "mixed codes" in label.lower():
+        if re.search(r"\bmixed\s+codes\b", label, re.IGNORECASE):
             issues.append([number, "inspect mixed codes beyond the endpoints"])
         if last_end is not None and lo < last_end:
             issues.append([last_number, number, "ranges overlap or reverse"])
@@ -155,7 +160,13 @@ if __name__ == "__main__":
     parser.add_argument("spellings", nargs="+")
     args = parser.parse_args()
     try:
-        rows = section(args.catalog.read_text(encoding="utf-8"), args.series)
+        if not args.catalog.is_file():
+            parser.error(None)
+        with args.catalog.open("rb") as saved:
+            data = saved.read(MAX_CATALOG_BYTES + 1)
+        if len(data) > MAX_CATALOG_BYTES:
+            parser.error(None)
+        rows = section(data.decode("utf-8"), args.series)
         print(json.dumps(dict(series=args.series, **shortlist(rows, args.spellings)), indent=2))
     except (OSError, ValueError):
         parser.error(None)

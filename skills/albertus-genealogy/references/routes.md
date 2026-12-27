@@ -26,6 +26,6 @@ python3 -B scripts/rolls.py catalog.html M1584 Smith Smyth
 python3 -B scripts/test_rolls.py
 ```
 
-Use the [NARA Soundex rules](https://www.archives.gov/research/census/soundex). Supply each plausible Latin transcription separately, including appropriate versions with and without a surname particle. Preserve the original. The helper folds ordinary diacritics. Avoid speculative transliterations. The tool reads local HTML only. It reports candidate ranges and catalog anomalies separately. It does not search within film images.
+Use the [NARA Soundex rules](https://www.archives.gov/research/census/soundex). Supply each plausible Latin transcription separately, including appropriate versions with and without a surname particle. Preserve the original. The helper folds ordinary diacritics. Avoid speculative transliterations. Use a local UTF-8 HTML file of at most 2,000,000 bytes. Inspect mixed-code rolls even when the surname falls outside the printed range. It reports candidate ranges and catalog anomalies separately. It does not search within film images.
 
 For Pennsylvania, Smith and Smyth produce S-530. Check rolls 606 through 614 before using the relevant given name to narrow the range. At the John boundary inspect both 610 and 611. A household card may be indexed under another person's first name. Record the enumeration district, sheet, line and image from the actual return. If the page layout is unsupported or the result is empty, inspect the catalog directly.

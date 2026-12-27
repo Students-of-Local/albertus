@@ -1,6 +1,7 @@
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import sys
 
@@ -45,11 +46,13 @@ class Rolls(unittest.TestCase):
                 section(html, "M1")
 
     def test_out_of_sequence_cards_need_inspection_even_outside_range(self):
-        rows = ["1. J-000 Adam--M-000 W. (mixed codes)"]
-        for name in ("Lee", "Smith"):
-            result = shortlist(rows, [name])
-            self.assertEqual(len(result["candidate_rolls"]), int(name == "Lee"))
-            self.assertIn("mixed codes", result["inspect_manually"][0][1])
+        for gap in (" ", "  ", "\t", "&nbsp;", "&#x2003;"):
+            rows = section(f"<h2>M1</h2><pre>1. J-000 Adam--M-000 W. (Mixed{gap}CODES)</pre>", "M1")
+            for name in ("Lee", "Smith"):
+                with self.subTest(name=name, gap=gap):
+                    result = shortlist(rows, [name])
+                    self.assertEqual(len(result["candidate_rolls"]), int(name == "Lee"))
+                    self.assertEqual(result["inspect_manually"], [[1, "inspect mixed codes beyond the endpoints"]])
 
     def test_names_titles_and_initials(self):
         row = "1. A-000 G.A.--Z-000 (Sister) Winifred M."
@@ -85,6 +88,26 @@ class Rolls(unittest.TestCase):
                 self.assertNotIn(b"PrivateSurname", result.stderr)
                 self.assertNotIn(b"private-input", result.stderr)
             self.assertEqual(subprocess.run(cmd + ["Lee"], capture_output=True).returncode, 0)
+
+    def test_catalog_limit_and_private_parser_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "private-input"
+            cmd = [sys.executable, "-IB", str(Path(__file__).with_name("rolls.py")), str(page), "M1", "Lee"]
+            valid = "<h2>M1</h2><pre>1. A-000 André--Z-000</pre>".encode().ljust(2_000_000)
+            page.write_bytes(valid)
+            self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+            for data in (valid + b" ", b"<![PrivateSurname]>", b"\xff"):
+                page.write_bytes(data)
+                result = subprocess.run(cmd, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+                self.assertEqual(result.stderr.splitlines(), [
+                    b"Check the saved catalog, unique roll order, publication and Latin transcription."])
+        # Parser versions differ in their handling of invalid marked sections.
+        for failure in (AssertionError, NotImplementedError):
+            with patch("rolls.Catalog.feed", side_effect=failure("PrivateSurname")):
+                with self.assertRaisesRegex(ValueError, "^Invalid catalog markup"):
+                    section("<![PrivateSurname]>", "M1")
 
     def test_gap_and_explicit_absence(self):
         rows = ["1. A-000--B-200", "2. C-000--E-400", "3. F-000--X-600"]

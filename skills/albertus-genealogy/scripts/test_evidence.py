@@ -239,6 +239,19 @@ class Evidence(unittest.TestCase):
                         self.assertEqual(report["claims"][key]["rivals"], [other])
                 self.assertFalse(report["issues"])
 
+    def test_explicit_competitors_survive_a_repeated_generic_parent(self):
+        people = [dict(id=k, name=k) for k in "abcz"]
+        for role, other in (("mother", "father"), ("father", "mother")):
+            rows = [dict(id="a", child="z", parent="a", role=role, branch="west"),
+                    dict(id="b", child="z", parent="b", role=other, branch="west"),
+                    dict(id="repeat", child="z", parent="a", role="parent", branch="east"),
+                    dict(id="c", child="z", parent="c", role=role, branch="east")]
+            for order in (rows, rows[::-1]):
+                report = ev.audit(dict(people=people, claims=order))
+                self.assertEqual({k: v["rivals"] for k, v in report["claims"].items()},
+                                 {"a": ["c"], "b": [], "repeat": [], "c": ["a"]})
+                self.assertCountEqual(report["issues"], [["competing evidence or candidates", k] for k in "ac"])
+
     def test_rivalry_respects_roles_and_shared_placements(self):
         people = [dict(id=k, name=k) for k in "abcdz"]
         rows = [dict(id=k, parent=k, child="z", role=role, branch=branch)

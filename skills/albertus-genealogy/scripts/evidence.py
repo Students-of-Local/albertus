@@ -194,6 +194,10 @@ def rival(a, b, families):
                 return role
         return "parent"
 
+    # A person can recur in both proposals in different positions. Compare
+    # explicit roles before excluding a repeated generic parent as an anchor.
+    if "parent" not in (a["role"], b["role"]):
+        return a["role"] == b["role"]
     left, right = families[x][0][child], families[y][0][child]
     if x != y and "shared" not in (x, y) and (a["parent"] in right or b["parent"] in left):
         return False  # Repeating a common parent in both branches cannot make it a rival.
