@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 
 def require(ok):
@@ -16,7 +17,13 @@ def require(ok):
 
 def text(x):
     require(isinstance(x, str) and x.strip() and x == x.strip() and not any(ord(c) < 32 for c in x))
+    require(any(unicodedata.category(c)[0] in "LNPS" for c in x))
     x.encode("utf-8")
+    return x
+
+
+def identifier(x):
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", text(x)))
     return x
 
 
@@ -56,7 +63,7 @@ def indexed(rows, required, optional=""):
     out = {}
     for row in rows:
         fields(row, required, optional)
-        key = text(row["id"])
+        key = identifier(row["id"])
         require(key not in out)
         out[key] = row
     return out
@@ -73,19 +80,61 @@ def origins(observations, claims):
         require(isinstance(links, list) and ("origin" in o or links))
         require(all(text(k) in observations for k in links) and len(set(links)) == len(links))
         graph[key] = links
-    resolved = {}
+    resolved, budget = {}, 100_000
     for key in TopologicalSorter(graph).static_order():
         o = observations[key]
-        resolved[key] = ({text(o["origin"])} if not graph[key]
-                         else set().union(*(resolved[k] for k in graph[key])))
+        roots = {identifier(o["origin"])} if not graph[key] else set()
+        for other in graph[key]:
+            roots.update(resolved[other])
+            require(len(roots) <= budget)
+        budget -= len(roots)
+        require(budget >= 0)
+        resolved[key] = roots
     return resolved
 
 
-def audit(data):
+def check_family(branch, rows, bounds, issues):
+    graph, biological, roles = defaultdict(set), defaultdict(set), defaultdict(set)
+    latest = {}
+    for c in rows:
+        child, parent, role = c["child"], c["parent"], c["role"]
+        pair = roles[child, parent]
+        require(role not in pair)  # Attach every statement to one claim per effective relationship.
+        pair.add(role)
+        if {"mother", "father"} <= pair:
+            issues.append(["incompatible parental roles", branch, child, parent])
+        if role != "guardian":
+            graph[child].add(parent)
+        if role in ("mother", "father", "parent"):
+            biological[child].add(parent)
+        if role == "mother" and "death" in bounds[parent]:
+            latest[child] = min(latest.get(child, date.max), bounds[parent]["death"][1])
+    for child, group in biological.items():
+        if len(group) > 2:
+            issues.append(["more than two proposed biological parents", branch, child])
+    try:
+        order = tuple(TopologicalSorter(graph).static_order())
+    except ValueError:
+        issues.append(["ancestry cycle", branch])
+        return
+    # Earliest feasible placement minimizes every descendant's lower bound.
+    # If even that exceeds an upper bound, no placement works in this branch.
+    earliest = {}
+    for person in order:
+        lo, hi = bounds[person].get("birth", (date.min, date.max))
+        cap = min(hi, latest.get(person, date.max), bounds[person].get("death", (None, date.max))[1])
+        previous = max((earliest[k] for k in biological[person]), default=0)
+        earliest[person] = max(lo.toordinal(), previous + 1)
+        if earliest[person] > cap.toordinal():
+            issues.append(["ancestry dates incompatible", branch, person])
+
+
+def audit(data, *, summary=False):
     fields(data, "people", "claims observations ages searches")
     require(all(isinstance(a, list) for a in data.values()) and data["people"])
     people = indexed(data["people"], "id name", "birth death")
     claims = indexed(data.get("claims", []), "id child parent role", "branch")
+    require(len(claims) <= 512)
     obs = indexed(data.get("observations", []), "id claim stance citation reading", "origin copies")
     roots = origins(obs, claims)
     issues, ages, searches, branches = [], [], [], {}
@@ -128,7 +177,7 @@ def audit(data):
         require(parent in people and child in people and parent != child)
         require(c["role"] in ("mother", "father", "parent", "adoptive", "guardian"))
         by_child[child].append(key)
-        branches.setdefault(text(c.get("branch", "shared")), []).append(key)
+        branches.setdefault(identifier(c.get("branch", "shared")), []).append(key)
         if c["role"] in ("mother", "father", "parent"):
             if "birth" in bounds[parent] and "birth" in bounds[child]:
                 if bounds[parent]["birth"][0] >= bounds[child]["birth"][1]:
@@ -137,20 +186,8 @@ def audit(data):
                 if bounds[parent]["death"][1] < bounds[child]["birth"][0]:
                     issues.append(["maternal death before birth", key])
     for branch in sorted(set(branches) | {"shared"}):
-        graph, biological = defaultdict(set), defaultdict(set)
-        for key in branches.get("shared", []) + ([] if branch == "shared" else branches[branch]):
-            c = claims[key]
-            if c["role"] != "guardian":
-                graph[c["child"]].add(c["parent"])
-            if c["role"] in ("mother", "father", "parent"):
-                biological[c["child"]].add(c["parent"])
-        for child, group in biological.items():
-            if len(group) > 2:
-                issues.append(["more than two proposed biological parents", branch, child])
-        try:
-            tuple(TopologicalSorter(graph).static_order())
-        except ValueError:
-            issues.append(["ancestry cycle", branch])
+        keys = branches.get("shared", []) + ([] if branch == "shared" else branches[branch])
+        check_family(branch, (claims[k] for k in keys), bounds, issues)
 
     coverage = defaultdict(list)
     for row in data.get("searches", []):
@@ -203,9 +240,12 @@ def audit(data):
                   "seek another origin" if len(sources["support"]) < 2 else
                   "review citations, independence and unresolved alternatives")
         reports[key] = dict(origins=sources, observations=rows, rivals=rivals, next=action, status="unresolved")
-    return dict(claims=reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
-                namesakes=[ids for ids in names.values() if len(ids) > 1],
-                provenance={k: sorted(v) for k, v in roots.items()})
+    result = dict(claims=reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
+                  namesakes=[ids for ids in names.values() if len(ids) > 1], provenance=roots)
+    if summary:
+        return {key: len(values) for key, values in result.items()}
+    result["provenance"] = {k: sorted(v) for k, v in roots.items()}
+    return result
 
 
 def unique(pairs):
@@ -221,9 +261,10 @@ def main(args):
         require(len(args) == 1 and not args[0].startswith("-"))
         path = Path(args[0])
         require(path.is_file() and path.stat().st_size <= 2_000_000)
-        result = audit(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique))
-        if brief:
-            result = {key: len(values) for key, values in result.items()}
+        with path.open("rb") as file:
+            raw = file.read(2_000_001)
+        require(len(raw) <= 2_000_000)
+        result = audit(json.loads(raw.decode(), object_pairs_hook=unique), summary=brief)
         print(json.dumps(result, sort_keys=True))
     except (ValueError, KeyError, OSError, TypeError, OverflowError, RecursionError):
         print("Cannot audit. Check the ledger schema, dates, identifiers and source references.", file=sys.stderr)
