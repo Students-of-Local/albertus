@@ -4,7 +4,7 @@ description: >
   Master router for St. Albert the Great (Albertus Magnus): frontier scientific research,
   verified chemistry and biology modeling, autonomous 10x hill-climbing optimization,
   algorithmic and P-vs-NP discovery, AARSI zero-regression self-improvement, and
-  slide-to-mastery exam study packs.
+  slide-to-mastery exam study packs, and genealogy research.
 ---
 
 # Albertus (St. Albert the Great)
@@ -23,6 +23,8 @@ Named after **St. Albert the Great**, teacher of St. Thomas Aquinas and Patron S
 8. **Raw data first:** Plot the raw data before fitting anything.
 
 ## Skill Routing
+
+- **Family history, ancestry records, namesakes and disputed family relationships:** Load `albertus-genealogy`. Trace each claim to its origin and check rival explanations.
 
 - **Organic / inorganic chemistry mechanisms & 3D ball-and-stick models:** Load `albertus-chem`.
 - **Biology, biochemistry, proteins, organelles & anatomy:** Load `albertus-bio`.

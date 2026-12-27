@@ -1,0 +1,235 @@
+"""Read a private evidence ledger. Report conflicts, dependencies and leads. Never assert a family link."""
+from calendar import monthrange
+from collections import defaultdict
+from datetime import date, timedelta
+from graphlib import TopologicalSorter
+import json
+from pathlib import Path
+import re
+import sys
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("invalid evidence ledger")
+
+
+def text(x):
+    require(isinstance(x, str) and x.strip() and x == x.strip() and not any(ord(c) < 32 for c in x))
+    x.encode("utf-8")
+    return x
+
+
+def fields(row, required, optional=""):
+    keys = set(required.split())
+    require(isinstance(row, dict) and keys <= row.keys() <= keys | set(optional.split()))
+
+
+def interval(value):
+    """Inclusive proleptic Gregorian bounds. Transcribe calendar and qualifiers separately."""
+    if isinstance(value, list):
+        require(len(value) == 2 and all(isinstance(x, str) for x in value))
+        lo, hi = interval(value[0])[0], interval(value[1])[1]
+        require(lo <= hi)
+        return lo, hi
+    require(re.fullmatch(r"[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?", text(value)))
+    y, *more = map(int, value.split("-"))
+    if not more:
+        return date(y, 1, 1), date(y, 12, 31)
+    if len(more) == 1:
+        return date(y, more[0], 1), date(y, more[0], monthrange(y, more[0])[1])
+    day = date(y, *more)
+    return day, day
+
+
+def age_window(on, age):
+    """Birth interval if age is exact completed years on the stated date."""
+    def earlier(day, years):
+        y = day.year - years
+        return date(y, day.month, min(day.day, monthrange(y, day.month)[1]))
+    require(type(age) is int and age >= 0)
+    first, last = interval(on)
+    return earlier(first, age + 1) + timedelta(days=1), earlier(last, age)
+
+
+def indexed(rows, required, optional=""):
+    out = {}
+    for row in rows:
+        fields(row, required, optional)
+        key = text(row["id"])
+        require(key not in out)
+        out[key] = row
+    return out
+
+
+def origins(observations, claims):
+    graph = {}
+    for key, o in observations.items():
+        require(text(o["claim"]) in claims and o["stance"] in ("support", "oppose", "context"))
+        text(o["citation"])
+        text(o["reading"])
+        require(("origin" in o) != ("copies" in o))
+        links = o.get("copies", [])
+        require(isinstance(links, list) and ("origin" in o or links))
+        require(all(text(k) in observations for k in links) and len(set(links)) == len(links))
+        graph[key] = links
+    resolved = {}
+    for key in TopologicalSorter(graph).static_order():
+        o = observations[key]
+        resolved[key] = ({text(o["origin"])} if not graph[key]
+                         else set().union(*(resolved[k] for k in graph[key])))
+    return resolved
+
+
+def audit(data):
+    fields(data, "people", "claims observations ages searches")
+    require(all(isinstance(a, list) for a in data.values()) and data["people"])
+    people = indexed(data["people"], "id name", "birth death")
+    claims = indexed(data.get("claims", []), "id child parent role", "branch")
+    obs = indexed(data.get("observations", []), "id claim stance citation reading", "origin copies")
+    roots = origins(obs, claims)
+    issues, ages, searches, branches = [], [], [], {}
+    names, bounds, by_child = defaultdict(list), {}, defaultdict(list)
+    for key, person in people.items():
+        names[text(person["name"]).casefold()].append(key)
+        bounds[key] = {f: interval(person[f]) for f in ("birth", "death") if f in person}
+        if "birth" in bounds[key] and "death" in bounds[key]:
+            if bounds[key]["birth"][0] > bounds[key]["death"][1]:
+                issues.append(["death before birth", key])
+    windows = defaultdict(list)
+    for row in data.get("ages", []):
+        fields(row, "person on age citation")
+        key = text(row["person"])
+        require(key in people)
+        text(row["citation"])
+        span = age_window(row["on"], row["age"])
+        ages.append(dict(person=key, birth=[x.isoformat() for x in span]))
+        # Keep the recorded bounds visible. For consistency only, test
+        # whether that age was possible while this candidate was alive.
+        if "death" in bounds[key]:
+            lo, hi = interval(row["on"])
+            hi = min(hi, bounds[key]["death"][1])
+            if lo > hi:
+                issues.append(["age observation after death", key])
+                continue
+            span = age_window([lo.isoformat(), hi.isoformat()], row["age"])
+        windows[key].append(span)
+    for key, spans in windows.items():
+        if "birth" in bounds[key]:
+            spans.append(bounds[key]["birth"])
+        lo, hi = max(x[0] for x in spans), min(x[1] for x in spans)
+        if lo > hi:
+            issues.append(["birth and age disagree", key])
+        else:
+            bounds[key]["birth"] = lo, hi
+
+    for key, c in claims.items():
+        parent, child = text(c["parent"]), text(c["child"])
+        require(parent in people and child in people and parent != child)
+        require(c["role"] in ("mother", "father", "parent", "adoptive", "guardian"))
+        by_child[child].append(key)
+        branches.setdefault(text(c.get("branch", "shared")), []).append(key)
+        if c["role"] in ("mother", "father", "parent"):
+            if "birth" in bounds[parent] and "birth" in bounds[child]:
+                if bounds[parent]["birth"][0] >= bounds[child]["birth"][1]:
+                    issues.append(["parent chronology", key])
+            if c["role"] == "mother" and "death" in bounds[parent] and "birth" in bounds[child]:
+                if bounds[parent]["death"][1] < bounds[child]["birth"][0]:
+                    issues.append(["maternal death before birth", key])
+    for branch in sorted(set(branches) | {"shared"}):
+        graph, biological = defaultdict(set), defaultdict(set)
+        for key in branches.get("shared", []) + ([] if branch == "shared" else branches[branch]):
+            c = claims[key]
+            if c["role"] != "guardian":
+                graph[c["child"]].add(c["parent"])
+            if c["role"] in ("mother", "father", "parent"):
+                biological[c["child"]].add(c["parent"])
+        for child, group in biological.items():
+            if len(group) > 2:
+                issues.append(["more than two proposed biological parents", branch, child])
+        try:
+            tuple(TopologicalSorter(graph).static_order())
+        except ValueError:
+            issues.append(["ancestry cycle", branch])
+
+    coverage = defaultdict(list)
+    for row in data.get("searches", []):
+        fields(row, "claim series place target span pages expected survives examined control",
+               "target_place target_event event")
+        key = text(row["claim"])
+        require(key in claims)
+        for k in ("series", "place", "pages"):
+            text(row[k])
+        a, b = interval(row["target"])
+        lo, hi = interval(row["span"])
+        flags = ("expected", "survives", "examined", "control")
+        require(all(type(row[k]) is bool for k in flags))
+        gaps = [k for k in flags if not row[k]]
+        if any(k in row for k in ("target_place", "target_event", "event")):
+            place, event = text(row["target_place"]), text(row["target_event"])
+            if row["place"] != place:
+                gaps.append("jurisdiction")
+            if text(row["event"]) != event:
+                gaps.append("event")
+            group = (key, row["series"], place, event, a, b)
+            coverage[group].append((lo, hi, not gaps, len(searches)))
+        if not lo <= a <= b <= hi:
+            gaps.append("range")
+        searches.append(dict(claim=key, gaps=gaps, eligible_for_review=not gaps))
+
+    ranges = []
+    for (key, series, place, event, a, b), parts in coverage.items():
+        cursor = a.toordinal()
+        used = []
+        for lo, hi, valid, index in sorted(parts):
+            if valid and lo.toordinal() <= cursor <= min(b, hi).toordinal():
+                cursor = hi.toordinal() + 1
+                used.append(index)
+        ranges.append(dict(claim=key, series=series, event=event, place=place,
+                           target=[a.isoformat(), b.isoformat()], used=used,
+                           first_gap=date.fromordinal(cursor).isoformat() if cursor <= b.toordinal() else None))
+
+    reports = {}
+    for key, c in claims.items():
+        rows = [k for k, o in obs.items() if o["claim"] == key]
+        sources = {s: sorted(set().union(*(roots[k] for k in rows if obs[k]["stance"] == s)))
+                   for s in ("support", "oppose", "context")}
+        rivals = [k for k in by_child[c["child"]] if c["role"] in ("mother", "father")
+                  and claims[k]["role"] == c["role"] and claims[k]["parent"] != c["parent"]]
+        if sources["oppose"] or rivals:
+            issues.append(["competing evidence or candidates", key])
+        action = ("compare a record distinguishing the candidates" if rivals else
+                  "reconcile opposing statements" if sources["oppose"] else
+                  "seek another origin" if len(sources["support"]) < 2 else
+                  "review citations, independence and unresolved alternatives")
+        reports[key] = dict(origins=sources, observations=rows, rivals=rivals, next=action, status="unresolved")
+    return dict(claims=reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
+                namesakes=[ids for ids in names.values() if len(ids) > 1],
+                provenance={k: sorted(v) for k, v in roots.items()})
+
+
+def unique(pairs):
+    require(len(dict(pairs)) == len(pairs))
+    return dict(pairs)
+
+
+def main(args):
+    brief = args[:1] == ["--summary"]
+    try:
+        if brief:
+            args = args[1:]
+        require(len(args) == 1 and not args[0].startswith("-"))
+        path = Path(args[0])
+        require(path.is_file() and path.stat().st_size <= 2_000_000)
+        result = audit(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique))
+        if brief:
+            result = {key: len(values) for key, values in result.items()}
+        print(json.dumps(result, sort_keys=True))
+    except (ValueError, KeyError, OSError, TypeError, OverflowError, RecursionError):
+        print("Cannot audit. Check the ledger schema, dates, identifiers and source references.", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
