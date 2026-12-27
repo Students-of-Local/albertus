@@ -83,22 +83,27 @@ def origins(observations, claims):
         require(isinstance(links, list) and ("origin" in o or links))
         require(all(text(k) in observations for k in links) and len(set(links)) == len(links))
         graph[key] = links
-    resolved, budget = {}, 100_000
+    resolved, suspect, budget = {}, set(), 100_000
     for key in TopologicalSorter(graph).static_order():
         o = observations[key]
         roots = {identifier(o["origin"])} if not graph[key] else set()
         for other in graph[key]:
+            # The same source can contain unrelated statements. Follow each cited
+            # observation, including relabeling earlier in the chain.
+            prior = observations[other]
+            if other in suspect or (o["claim"], o["stance"]) != (prior["claim"], prior["stance"]):
+                suspect.add(key)
             roots.update(resolved[other])
             require(len(roots) <= budget)
         budget -= len(roots)
         require(budget >= 0)
         resolved[key] = roots
-    return resolved
+    return resolved, suspect
 
 
-def check_family(branch, rows, bounds, issues):
+def check_family(branch, rows, bounds, estimates, issues):
     graph, biological, roles = defaultdict(set), defaultdict(set), defaultdict(set)
-    latest = {}
+    latest, specific = {}, defaultdict(set)
     for c in rows:
         child, parent, role = c["child"], c["parent"], c["role"]
         pair = roles[child, parent]
@@ -110,16 +115,26 @@ def check_family(branch, rows, bounds, issues):
             graph[child].add(parent)
         if role in ("mother", "father", "parent"):
             biological[child].add(parent)
+        if role in ("mother", "father"):
+            specific[child, role].add(parent)
         if role == "mother" and "death" in bounds[parent]:
             latest[child] = min(latest.get(child, date.max), bounds[parent]["death"][1])
+    for (child, role), group in specific.items():
+        if len(group) > 1:
+            issues.append(["multiple candidates for role", branch, child, role])
     for child, group in biological.items():
         if len(group) > 2:
             issues.append(["more than two proposed biological parents", branch, child])
-    sorter = TopologicalSorter(graph)
+    try:
+        TopologicalSorter(graph).prepare()
+    except ValueError:
+        issues.append(["ancestry cycle", branch])
+    # A cycle through adoption does not remove biological date constraints.
+    sorter = TopologicalSorter(biological)
     try:
         sorter.prepare()
     except ValueError:
-        issues.append(["ancestry cycle", branch])
+        pass  # Already reported above. Keep every orderable component.
     order = []
     while sorter.is_active():
         ready = sorter.get_ready()
@@ -127,14 +142,68 @@ def check_family(branch, rows, bounds, issues):
         sorter.done(*ready)
     # Earliest feasible placement minimizes every descendant's lower bound.
     # If even that exceeds an upper bound, no placement works in this branch.
-    earliest = {}
-    for person in order:
-        lo, hi = bounds[person].get("birth", (date.min, date.max))
-        cap = min(hi, latest.get(person, date.max), bounds[person].get("death", (None, date.max))[1])
-        previous = max((earliest[k] for k in biological[person]), default=0)
-        earliest[person] = max(lo.toordinal(), previous + 1)
-        if earliest[person] > cap.toordinal():
-            issues.append(["ancestry dates incompatible", branch, person])
+    blocked = sorted(set(biological) - set(order))
+
+    def conflicts(use_ages):
+        earliest = {}
+
+        def lower(p):
+            span = bounds[p].get("birth", (date.min, date.max))
+            return (estimates.get(p, span) if use_ages else span)[0].toordinal()
+
+        for person in order + blocked:
+            birth = bounds[person].get("birth", (date.min, date.max))
+            lo, hi = estimates.get(person, birth) if use_ages else birth
+            cap = min(hi, latest.get(person, date.max), bounds[person].get("death", (None, date.max))[1])
+            # Check direct edges even if a cycle prevents a joint placement.
+            # No date inferred through a cycle may constrain another person.
+            previous = max((earliest[k] if k in earliest else lower(k)
+                            for k in biological[person]), default=0)
+            first = max(lo.toordinal(), previous + 1)
+            if person not in blocked:
+                earliest[person] = first
+            if first > cap.toordinal():
+                yield person
+
+    recorded = list(conflicts(False))
+    issues.extend(["ancestry dates incompatible", branch, p] for p in recorded)
+    if estimates:
+        issues.extend(["check reported ages against ancestry", branch, p]
+                      for p in conflicts(True) if p not in recorded)
+    return biological, specific
+
+
+def rival(a, b, families):
+    """Compare placements within a proposal and alternatives across proposals."""
+    child = a["child"]
+    x, y = a.get("branch", "shared"), b.get("branch", "shared")
+
+    def placement(c, branch):
+        if c["role"] != "parent":
+            return c["role"]
+        parents, assignments = families[branch]
+        if len(parents[child]) == 2:
+            other, = parents[child] - {c["parent"]}
+            for role, complement in (("mother", "father"), ("father", "mother")):
+                occupied = assignments.get((child, role), set())
+                if occupied == {c["parent"]}:
+                    return role
+                if occupied == {other}:
+                    return complement
+        return "parent"
+
+    first = placement(a, y if x == "shared" else x)
+    second = placement(b, x if y == "shared" else y)
+    if "parent" not in (first, second):
+        return first == second
+    left, right = families[x][0][child], families[y][0][child]
+    if x == y == "shared":
+        return any(len(row.get(child, ())) > 2 for row, _ in families.values())
+    if x == y or "shared" in (x, y):
+        return max(len(left), len(right)) > 2
+    # The same anchor can be repeated in two proposals instead of declared
+    # once in the shared branch. Only the alternative people compete.
+    return a["parent"] not in right and b["parent"] not in left and len(left | right) > 2
 
 
 def audit(data, *, summary=False):
@@ -144,7 +213,7 @@ def audit(data, *, summary=False):
     claims = indexed(data.get("claims", []), "id child parent role", "branch")
     require(len(claims) <= 512)
     obs = indexed(data.get("observations", []), "id claim stance citation reading", "origin copies")
-    roots = origins(obs, claims)
+    roots, suspect = origins(obs, claims)
     issues, ages, searches, branches = [], [], [], {}
     names, bounds, by_child = defaultdict(list), {}, defaultdict(list)
     for key, person in people.items():
@@ -153,7 +222,7 @@ def audit(data, *, summary=False):
         if "birth" in bounds[key] and "death" in bounds[key]:
             if bounds[key]["birth"][0] > bounds[key]["death"][1]:
                 issues.append(["death before birth", key])
-    windows = defaultdict(list)
+    windows, estimates = defaultdict(list), {}
     for row in data.get("ages", []):
         fields(row, "person on age citation")
         key = text(row["person"])
@@ -178,7 +247,7 @@ def audit(data, *, summary=False):
         if lo > hi:
             issues.append(["birth and age disagree", key])
         else:
-            bounds[key]["birth"] = lo, hi
+            estimates[key] = lo, hi
 
     for key, c in claims.items():
         parent, child = text(c["parent"]), text(c["child"])
@@ -193,9 +262,10 @@ def audit(data, *, summary=False):
             if c["role"] == "mother" and "death" in bounds[parent] and "birth" in bounds[child]:
                 if bounds[parent]["death"][1] < bounds[child]["birth"][0]:
                     issues.append(["maternal death before birth", key])
+    families = {}
     for branch in sorted(set(branches) | {"shared"}):
         keys = branches.get("shared", []) + ([] if branch == "shared" else branches[branch])
-        check_family(branch, (claims[k] for k in keys), bounds, issues)
+        families[branch] = check_family(branch, (claims[k] for k in keys), bounds, estimates, issues)
 
     coverage = defaultdict(list)
     for row in data.get("searches", []):
@@ -243,38 +313,49 @@ def audit(data, *, summary=False):
             direct[o["claim"]][o["stance"]].add(o["origin"])
         if o["stance"] == "oppose":
             challenges[o["claim"]].update(roots[k])
-    for k, o in obs.items():
-        if "copies" in o and not roots[k] <= direct[o["claim"]][o["stance"]]:
-            issues.append(["check attribution of derived statement", k])
+    issues.extend(["check attribution of derived statement", k] for k in obs if k in suspect)
 
     biological = {"mother", "father", "parent"}
+    remaining = 100_000
     for key, c in claims.items():
-        rows = records[key]
-        sources = {s: sorted(direct[key][s]) for s in ("support", "oppose", "context")}
-        rivals, opposition = [], challenges[key].copy()
-        peers = [k for k in by_child[c["child"]] if claims[k]["role"] in biological]
-        shared = {claims[k]["parent"] for k in peers if claims[k].get("branch", "shared") == "shared"}
-        for k in peers if c["role"] in biological else ():
+        rivals, local, inherited = [], {}, set()
+        branch = c.get("branch", "shared")
+        for k in by_child[c["child"]] if c["role"] in biological else ():
             other = claims[k]
-            pair = {c["parent"], other["parent"]}
-            if len(pair) == 1:
-                labels = {c.get("branch", "shared"), other.get("branch", "shared")}
-                if ("shared" in labels or len(labels) == 1) and other["role"] == "parent":
-                    opposition.update(challenges[k])
-            elif (c["role"] == other["role"] != "parent" or len(shared | pair) > 2):
-                rivals.append(k)
-        sources["oppose"] = sorted(opposition)
-        # Cross-branch alternatives need comparison even if both branches
-        # are internally feasible. Report actual contradictions separately.
-        if opposition or (rivals and c["role"] in ("mother", "father")):
+            if other["role"] not in biological or k == key:
+                continue
+            if c["parent"] != other["parent"]:
+                if rival(c, other, families):
+                    rivals.append(k)
+            elif other["role"] == "parent" and challenges[k]:
+                origin = other.get("branch", "shared")
+                if origin in ("shared", branch):
+                    # Exact duplicate relationships in this scope were rejected.
+                    inherited = challenges[k]
+                elif branch == "shared":
+                    local[origin] = k
+                    issues.append(["branch-specific opposition", origin, key, k])
+        if challenges[key] or inherited or (rivals and c["role"] in ("mother", "father")):
             issues.append(["competing evidence or candidates", key])
+        if summary:
+            continue
+        # An origin may challenge many specific roles through one shared claim.
+        # Check the remaining allowance before constructing any inherited list.
+        own = challenges[key]
+        require(max(len(own), len(inherited)) <= remaining)
+        remaining -= len(own) + sum(root not in own for root in inherited)
+        require(remaining >= 0)
+        sources = {s: sorted(direct[key][s]) for s in ("support", "context")}
+        sources["oppose"] = sorted(own | inherited)
         action = ("compare a record distinguishing the candidates" if rivals else
                   "reconcile opposing statements" if sources["oppose"] else
+                  "check opposition in its own branch" if local else
                   "seek another origin" if len(sources["support"]) < 2 else
                   "review citations, independence and unresolved alternatives")
         reports[key] = dict(origins=sources, direct_opposition=sorted(direct[key]["oppose"]),
-                            observations=rows, rivals=rivals, next=action, status="unresolved")
-    result = dict(claims=reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
+                            branch_opposition=local, observations=records[key], rivals=rivals,
+                            next=action, status="unresolved")
+    result = dict(claims=claims if summary else reports, issues=issues, ages=ages, searches=searches, coverage=ranges,
                   namesakes=[ids for ids in names.values() if len(ids) > 1], provenance=roots)
     if summary:
         return {key: len(values) for key, values in result.items()}
