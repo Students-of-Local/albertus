@@ -16,7 +16,7 @@ def require(ok):
 
 
 def text(x):
-    require(isinstance(x, str) and x.strip() and x == x.strip() and not any(ord(c) < 32 for c in x))
+    require(isinstance(x, str) and len(x) <= 4096 and x.strip() and x == x.strip() and not any(ord(c) < 32 for c in x))
     # Exclude spacing fillers even when Unicode classifies them as letters.
     visible = unicodedata.normalize("NFKC", x)
     require(any(unicodedata.category(c)[0] in "LNPS" and c not in "\u115f\u1160\u2800\u3164\uffa0"
@@ -117,14 +117,21 @@ def check_family(branch, rows, bounds, estimates, issues):
             biological[child].add(parent)
         if role in ("mother", "father"):
             specific[child, role].add(parent)
-        if role == "mother" and "death" in bounds[parent]:
-            latest[child] = min(latest.get(child, date.max), bounds[parent]["death"][1])
     for (child, role), group in specific.items():
         if len(group) > 1:
             issues.append(["multiple candidates for role", branch, child, role])
     for child, group in biological.items():
         if len(group) > 2:
             issues.append(["more than two proposed biological parents", branch, child])
+        if len(group) == 2:
+            # Fill only a uniquely determined position, within this branch.
+            for named, vacant in (("mother", "father"), ("father", "mother")):
+                occupied = specific.get((child, named), set())
+                if len(occupied) == 1 and not specific.get((child, vacant)):
+                    specific[child, vacant] = group - occupied
+        for parent in specific.get((child, "mother"), ()):
+            if "death" in bounds[parent]:
+                latest[child] = min(latest.get(child, date.max), bounds[parent]["death"][1])
     try:
         TopologicalSorter(graph).prepare()
     except ValueError:
@@ -181,29 +188,28 @@ def rival(a, b, families):
     def placement(c, branch):
         if c["role"] != "parent":
             return c["role"]
-        parents, assignments = families[branch]
-        if len(parents[child]) == 2:
-            other, = parents[child] - {c["parent"]}
-            for role, complement in (("mother", "father"), ("father", "mother")):
-                occupied = assignments.get((child, role), set())
-                if occupied == {c["parent"]}:
-                    return role
-                if occupied == {other}:
-                    return complement
+        _, assignments = families[branch]
+        for role in ("mother", "father"):
+            if c["parent"] in assignments.get((child, role), ()):
+                return role
         return "parent"
 
+    # A person can recur in both proposals in different positions. Compare
+    # explicit roles before excluding a repeated generic parent as an anchor.
+    if "parent" not in (a["role"], b["role"]):
+        return a["role"] == b["role"]
+    left, right = families[x][0][child], families[y][0][child]
+    if x != y and "shared" not in (x, y) and (a["parent"] in right or b["parent"] in left):
+        return False  # Repeating a common parent in both branches cannot make it a rival.
     first = placement(a, y if x == "shared" else x)
     second = placement(b, x if y == "shared" else y)
     if "parent" not in (first, second):
         return first == second
-    left, right = families[x][0][child], families[y][0][child]
     if x == y == "shared":
         return any(len(row.get(child, ())) > 2 for row, _ in families.values())
     if x == y or "shared" in (x, y):
         return max(len(left), len(right)) > 2
-    # The same anchor can be repeated in two proposals instead of declared
-    # once in the shared branch. Only the alternative people compete.
-    return a["parent"] not in right and b["parent"] not in left and len(left | right) > 2
+    return len(left | right) > 2
 
 
 def audit(data, *, summary=False):
@@ -327,6 +333,8 @@ def audit(data, *, summary=False):
             if c["parent"] != other["parent"]:
                 if rival(c, other, families):
                     rivals.append(k)
+            elif {c["role"], other["role"]} == {"mother", "father"}:
+                rivals.append(k)
             elif other["role"] == "parent" and challenges[k]:
                 origin = other.get("branch", "shared")
                 if origin in ("shared", branch):
@@ -335,7 +343,10 @@ def audit(data, *, summary=False):
                 elif branch == "shared":
                     local[origin] = k
                     issues.append(["branch-specific opposition", origin, key, k])
-        if challenges[key] or inherited or (rivals and c["role"] in ("mother", "father")):
+        # Different roles for one person can be rival hypotheses without
+        # making either separate branch internally inconsistent.
+        competing = any(claims[k]["parent"] != c["parent"] for k in rivals)
+        if challenges[key] or inherited or (competing and c["role"] in ("mother", "father")):
             issues.append(["competing evidence or candidates", key])
         if summary:
             continue

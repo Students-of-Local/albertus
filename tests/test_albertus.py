@@ -131,6 +131,7 @@ def test_transfer():
 if __name__ == "__main__":
     test_skill_files()
     subprocess.run([sys.executable, "-IB", ROOT / "skills/albertus-genealogy/scripts/test_evidence.py"], check=True)
+    subprocess.run([sys.executable, "-IB", ROOT / "skills/albertus-genealogy/scripts/test_rolls.py"], check=True)
     test_chem_verifier()
     test_hill_climber()
     test_transfer()

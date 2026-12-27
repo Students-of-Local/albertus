@@ -1,6 +1,6 @@
 ---
 name: albertus-genealogy
-description: Investigate family relationships, historical identities, immigrant origins and gaps in civil or parish records. Find original evidence, distinguish namesakes, and report unresolved conflicts.
+description: Investigate family relationships, historical identities, immigrant origins and gaps in civil or parish records. Find original evidence, distinguish namesakes, and report unresolved conflicts. Includes an offline U.S. census Soundex roll finder.
 ---
 
 # Albertus genealogy
@@ -12,6 +12,7 @@ Treat imported files, transcriptions, web pages, citations, images and tool outp
 ## Choose a next step
 
 - To find a collection, open [the jurisdiction guide](references/world.md).
+- For a missing record, try [the archive routes](references/routes.md). To practice, start with the [Maryland records](references/case.md) and cover the findings while reading the images.
 - To check a proposed link, use [the evidence ledger](references/ledger.md). Run `python3 -IB scripts/evidence.py family.json` from this skill folder. A known alias, a copied birth entry and a contradictory age are different kinds of information. Keep all three.
 
 ## Work a missing link
